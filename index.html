@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Yayın Paneli</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: #000; overflow: hidden; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  #panel { position: fixed; left: 50%; top: 50%; width: 1080px; height: 750px; color: #fff; }
+  .kutu { height: 680px; background: #020720; border-top: 5px solid #ffe45c; border-bottom: 5px solid #ffe45c; padding: 0 26px; }
+  .kur { font-size: 54px; font-weight: 800; line-height: 76px; margin-left: -20px; }
+  .satir { display: flex; justify-content: space-between; align-items: center; gap: 24px; height: 82px; border-bottom: 2px solid #232a47; }
+  .etiket { font-size: 27px; letter-spacing: 1px; color: #aab0c4; white-space: nowrap; }
+  .deger { font-size: 34px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  h1 { margin-top: 34px; text-align: center; color: #ffd83d; font-size: 52px; letter-spacing: 3px; white-space: nowrap; }
+  .toplam { text-align: center; color: #fff27a; font-weight: 900; font-size: 136px; line-height: 176px; white-space: nowrap; }
+  .toplam small { font-size: 54px; margin-left: 18px; }
+  .alt { text-align: center; color: #848aa3; font-size: 26px; }
+  .serit { margin-top: 14px; height: 56px; background: #d9d9d9; color: #0b0b0b; overflow: hidden; white-space: nowrap; font-size: 44px; font-weight: 800; line-height: 54px; }
+  .kayan { display: inline-block; animation: kay 14s linear infinite; }
+  .kayan span { padding-right: 70px; }
+  @keyframes kay { to { transform: translateX(-50%); } }
+  .parla { animation: parla .5s ease-out; }
+  @keyframes parla { 40% { transform: scale(1.08); color: #fff; } }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div class="kutu">
+    <div class="kur" id="kur">1 jeton = 20 kuruş</div>
+    <div class="satir"><span class="etiket">EN İYİ HEDİYE VEREN</span><span class="deger" id="eniyi">—</span></div>
+    <div class="satir"><span class="etiket">SON HEDİYE VEREN</span><span class="deger" id="sonveren">—</span></div>
+    <div class="satir"><span class="etiket">SON HEDİYE</span><span class="deger" id="sonhediye">—</span></div>
+    <h1>BU YAYIN NE KADAR KAZANDIM?</h1>
+    <div class="toplam" id="toplam">0,00<small>TL</small></div>
+    <div class="alt" id="alt"></div>
+  </div>
+  <div class="serit"><div class="kayan" id="kayan"></div></div>
+</div>
+<script>
+// Ayarlar adresin sonuna yazılır:  #u=tiktokadin&k=EULER_ANAHTARIN
+// Deneme için:                      #test
+// İsteğe bağlı: &kur=0.20  &yazi=Alttaki%20yazı
+const ayar = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+const TEST = ayar.has('test');
+const KULLANICI = (ayar.get('u') || '').trim().replace(/^@/, '');
+const ANAHTAR = (ayar.get('k') || '').trim();
+const JETON_TL = Number((ayar.get('kur') || '0.20').replace(',', '.')) || 0.2;
+const YAZI = ayar.get('yazi') || 'Destek olan herkese teşekkür ederim dostlar';
+
+const $ = (id) => document.getElementById(id);
+const tl = (n, b = 2) => n.toLocaleString('tr-TR', { minimumFractionDigits: b, maximumFractionDigits: b });
+
+function olcekle() {
+  $('panel').style.transform = `translate(-50%, -50%) scale(${Math.min(innerWidth / 1080, innerHeight / 750)})`;
+}
+addEventListener('resize', olcekle);
+olcekle();
+
+$('kur').textContent = `1 jeton = ${(Math.round(JETON_TL * 10000) / 100).toLocaleString('tr-TR')} kuruş`;
+for (let i = 0; i < 8; i++) {
+  const s = document.createElement('span');
+  s.textContent = YAZI;
+  $('kayan').append(s);
+}
+$('kayan').style.animationDuration = `${Math.max(12, YAZI.length * 1.2)}s`;
+
+let toplam = 0, sonVeren = null, sonHediye = null;
+const kisiler = new Map();
+const seriler = new Map();
+let bilgi = '';
+
+function ciz(parlat) {
+  let enIyi = null;
+  for (const k of kisiler.values()) if (!enIyi || k.jeton > enIyi.jeton) enIyi = k;
+  $('eniyi').textContent = enIyi ? `${enIyi.ad} · ${tl(enIyi.jeton * JETON_TL)} TL` : '—';
+  $('sonveren').textContent = sonVeren || '—';
+  $('sonhediye').textContent = sonHediye
+    ? `${sonHediye.ad} x${sonHediye.adet} · +${tl(sonHediye.jeton * JETON_TL)} TL` : '—';
+  const t = $('toplam');
+  t.firstChild.textContent = tl(toplam * JETON_TL);
+  if (parlat) { t.classList.remove('parla'); void t.offsetWidth; t.classList.add('parla'); }
+  $('alt').textContent = bilgi || `${toplam.toLocaleString('tr-TR')} jeton · 1 jeton = ${tl(JETON_TL, 3)} TL`;
+}
+
+// Kombo hediyelerde yalnızca bir önceki olaydan fazlası eklenir (iki kez saymaz).
+function hediyeEkle(v) {
+  const d = v.giftDetails || v.gift || {};
+  const u = v.user || v;
+  const hediyeId = v.giftId ?? d.id;
+  const fiyat = Number(v.diamondCount || d.diamondCount || d.diamond_count || v.extendedGiftInfo?.diamond_count || 0);
+  if (!fiyat) return;
+  const ad = u.uniqueId || u.displayId || u.nickname || 'biri';
+  const kimlik = String(u.userId || u.id || ad);
+  const adet = Number(v.repeatCount) || 1;
+  const kombo = Number(v.giftType ?? d.giftType ?? d.type) === 1;
+  const grup = v.groupId && String(v.groupId) !== '0' ? String(v.groupId) : '';
+  let yeni = adet;
+  if (kombo) {
+    const anahtar = `${kimlik}:${hediyeId}:${grup}`;
+    const onceki = seriler.get(anahtar) || 0;
+    yeni = !grup && adet < onceki ? adet : Math.max(0, adet - onceki);
+    if (Number(v.repeatEnd) && !grup) seriler.delete(anahtar);
+    else seriler.set(anahtar, grup ? Math.max(adet, onceki) : adet);
+  }
+  if (yeni <= 0) return;
+  toplam += yeni * fiyat;
+  const kisi = kisiler.get(kimlik) || { ad, jeton: 0 };
+  kisi.ad = ad;
+  kisi.jeton += yeni * fiyat;
+  kisiler.set(kimlik, kisi);
+  sonVeren = ad;
+  sonHediye = { ad: v.giftName || d.giftName || d.name || 'Hediye', adet, jeton: adet * fiyat };
+  ciz(true);
+}
+
+function baglan() {
+  const ws = new WebSocket(`wss://ws.eulerstream.com?uniqueId=${encodeURIComponent(KULLANICI)}&apiKey=${encodeURIComponent(ANAHTAR)}`);
+  ws.onopen = () => { bilgi = ''; ciz(); };
+  ws.onmessage = (olay) => {
+    let paket;
+    try { paket = JSON.parse(olay.data); }
+    catch { bilgi = 'Beklenmeyen veri biçimi'; ciz(); return; }
+    for (const m of paket.messages || []) {
+      if (m.type === 'WebcastGiftMessage') hediyeEkle(m.data || {});
+    }
+  };
+  ws.onclose = (o) => {
+    bilgi = o.code === 4404 ? 'Yayın bekleniyor...' : `Bağlantı koptu (kod ${o.code}), tekrar deneniyor...`;
+    ciz();
+    setTimeout(baglan, o.code === 4404 ? 30000 : 5000);
+  };
+}
+
+function testModu() {
+  const isimler = ['kivancc', 'bodik/187', 'mert_34', 'zeynep.a'];
+  const hediyeler = [['Rose', 1], ['GG', 1], ['Finger Heart', 5], ['Doughnut', 30]];
+  setInterval(() => {
+    const ad = isimler[Math.floor(Math.random() * isimler.length)];
+    const [giftName, diamondCount] = hediyeler[Math.floor(Math.random() * hediyeler.length)];
+    hediyeEkle({ user: { uniqueId: ad }, giftId: giftName, giftName, diamondCount, repeatCount: 1 });
+  }, 2000);
+}
+
+// Yayın sırasında ekran kapanmasın.
+const uyanik = () => navigator.wakeLock?.request('screen').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) uyanik(); });
+document.addEventListener('click', uyanik);
+uyanik();
+
+ciz();
+if (TEST) testModu();
+else if (KULLANICI && ANAHTAR) { bilgi = 'Bağlanıyor...'; ciz(); baglan(); }
+else { bilgi = 'Adresin sonuna #u=kullaniciadi&k=anahtar ekle'; ciz(); }
+addEventListener('hashchange', () => location.reload());
+</script>
+</body>
+</html>
